@@ -30,11 +30,6 @@ from workflow.firetasks import (
 # (product), and ts.xyz (reference saddle for accuracy comparison).
 DEFAULT_SOURCE = (
     Path.home()
-    / "Git"
-    / "Github"
-    / "epfl"
-    / "pixi_envs"
-    / "repro"
     / "nebmmf_repro"
     / "eonRuns"
     / "resources"
