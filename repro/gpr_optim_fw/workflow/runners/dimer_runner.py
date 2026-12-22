@@ -95,6 +95,8 @@ def main() -> int:
         "outer_iterations": dimer.outer_iterations,
         "energy_eV": dimer.energy_eV,
         "absolute_energy_eV": dimer.absolute_energy_eV,
+        # Along the lowest mode of the mass-weighted Hessian. That of eOn is
+        # along the dimer, in Cartesian coordinates.
         "curvature": dimer.curvature,
         "fmax": args.fmax,
         "hyperparameter_mode": args.hyperparameter_mode,

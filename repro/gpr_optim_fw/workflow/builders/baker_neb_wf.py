@@ -1,9 +1,9 @@
 """Build + add the Baker 25-system NEB workflow.
 
-Mirrors the eon_orchestrator + nebmmf_repro recipe: per system, prepare
-inputs (IRA-aligned reactant/product, metatomic config) then run a
-CI-NEB via eonclient against PET-MAD. A single harvest firetask
-collects the per-system barrier + wall into ``data/baker_neb.csv``.
+Per system, prepare the inputs (reactant, product and the ``config.ini`` of
+a plain NEB with eOn) then run a GP-accelerated CI-NEB against PET-MAD. A
+single harvest firetask collects the per-system barrier + wall into
+``data/baker_neb.csv``.
 
 Sources Baker structures from the nebmmf_repro checkout.
 """
@@ -90,9 +90,6 @@ def build(
             parents=[fetch_fw],
             name=f"prep-neb-{sys_id}",
         )
-        # The FW spec interpolation `{petmad_model_path}` is filled by the
-        # update_spec from FetchPetMadFiretask; FireWorks resolves these
-        # tokens at task-launch time.
         run = Firework(
             EonNebFiretask(
                 system_id=sys_id,

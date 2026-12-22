@@ -10,8 +10,9 @@ follow-on). Three workflows on PET-MAD (metatomic):
   - =d016_smoke=     :: cyclopentadienyl d016 dimer (smoke test
                          that the FW + qadapter + gprd + eonclient stack
                          actually runs end-to-end on elja).
-  - =baker_neb=     :: 25-system Baker NEB (eonclient + PET-MAD), reference
-                         barriers + paths for the dimer comparison.
+  - =baker_neb=     :: 25-system Baker NEB, GP-accelerated (GPNEB of
+                         gpridge), barriers + paths for the dimer
+                         comparison.
   - =hermes_dimer=  :: Hermes/Sella 500-system dimer set, GP-accelerated
                          (gprd) vs plain eOn dimer baseline. Both run with
                          PET-MAD via metatomic; the GP version skips oracle
@@ -22,16 +23,19 @@ follow-on). Three workflows on PET-MAD (metatomic):
 
 #+begin_src
 gpr_optim_fw/
-├── pixi.toml                  # fireworks + ase + metatomic env
+├── pixi.toml                  # fireworks + ase env, eonclient in the env eon
 ├── config/
 │   ├── FW_config.yaml         # points fireworks at the three configs below
 │   ├── my_launchpad.yaml.template
 │   ├── my_qadapter.yaml       # SLURM any_cpu / chem-ui
-│   └── my_fworker.yaml        # exposes GPR_OPTIM_GPRD, PETMAD_MODEL_DIR
+│   └── my_fworker.yaml        # sets GPR_OPTIM_REPO, EON_BIN
 ├── scripts/
 │   ├── mongo_up.sh            # apptainer mongo:7 on elja login
 │   ├── mongo_down.sh
-│   └── mongo_status.sh
+│   ├── mongo_status.sh
+│   ├── render_launchpad_yaml.sh      # my_launchpad.yaml with the credentials
+│   └── prepare_sella_si_inputs.py    # inputs of the Hermes suite
+├── tests/
 ├── workflow/
 │   ├── settings.py            # paths, limits and file names shared by all parts
 │   ├── firetasks/
@@ -39,6 +43,7 @@ gpr_optim_fw/
 │   │   ├── dimer.py           # GprdDimerFiretask + EonDimerBaselineFiretask
 │   │   ├── neb.py             # EonNebFiretask
 │   │   └── harvest.py         # HarvestDimerFiretask + HarvestNebFiretask
+│   ├── runners/               # GP drivers, run in the env of GPR_OPTIM_REPO
 │   └── builders/
 │       ├── d016_bench_wf.py   # smoke-test builder
 │       ├── baker_neb_wf.py
@@ -63,12 +68,17 @@ ssh elja 'cp ~/gpr_optim_fw/config/my_launchpad.yaml.template ~/gpr-optim-fw/con
 
 ** 2. Stand up MongoDB
 
+=~/gpr-optim-fw/configs/mongo_creds.env= has to set =MONGO_ADMIN_USER=,
+=MONGO_ADMIN_PASS= and =MONGO_DB=. =mongo-up= pulls the container and makes
+that user on the first run. =launchpad-render= writes =my_launchpad.yaml=
+with the address and the credentials.
+
 #+begin_src bash
 ssh elja
 cd ~/gpr_optim_fw
-pixi run mongo-pull
 pixi run mongo-up
-pixi run mongo-status   # expect: "succeeded! Connection to elja-irhpc 27017 port"
+pixi run mongo-status   # expect: "mongo: running" and a connection to port 27018
+pixi run launchpad-render
 #+end_src
 
 ** 3. Initialise the LaunchPad
@@ -80,13 +90,15 @@ pixi run lpad-init    # safety: needs today's date as password
 
 ** 4. Smoke test (d016 cyclopentadienyl)
 
+The structure comes from =bench_data/petmad= in the checkout of the GP driver
+(see [[*Worker prerequisites][Worker prerequisites]]).
+
 #+begin_src bash
-# Make sure the gprd binary is built under ~/gpr_optim/build-scalapack-real/
-# (the existing elja_bench.sh path).
 cd ~/gpr_optim_fw
+pixi install -e eon     # eonclient for the baseline
 pixi run python -m workflow.builders.d016_bench_wf --dry-run
 pixi run python -m workflow.builders.d016_bench_wf
-qlaunch rapidfire --maxjobs_block 4 --maxjobs_queue 4
+pixi run qlaunch rapidfire --maxjobs_block 4 --maxjobs_queue 4
 #+end_src
 
 Wait for the harvest fw to finish, then read
@@ -96,25 +108,27 @@ the tables of all suites from the metrics that are there.
 
 ** 5. Add Baker NEB
 
-The Baker structures live in =nebmmf_repro=, in
-=eonRuns/resources/icFSM/baker=; that checkout must be reachable from the
-worker. Pass its path with =--source=.
+The Baker structures are those of [[https://github.com/HaoZeke/nebmmf_repro][nebmmf_repro]], in
+=eonRuns/resources/icFSM/baker=. The builder looks for a checkout at
+=~/nebmmf_repro=; =--source= names another place. The worker reads the
+structures too, so it has to see the same path.
 
 #+begin_src bash
 pixi run python -m workflow.builders.baker_neb_wf --source $HOME/<path>/baker
-qlaunch rapidfire
+pixi run qlaunch rapidfire
 #+end_src
 
 ** 6. Add Hermes dimer (full GP vs baseline)
 
-=scripts/prepare_sella_si_inputs.py= writes the Hermes inputs from
-=sella_si_data.zip= to the place where the builder looks for them:
+=scripts/prepare_sella_si_inputs.py= writes the Hermes inputs to the place
+where the builder looks for them. It reads =sella_si_data.zip= from =data/= of
+[[https://github.com/TheochemUI/gpr_sella_repro][gpr_sella_repro]].
 
 #+begin_src bash
 pixi run python -m scripts.prepare_sella_si_inputs --zip <path>/sella_si_data.zip
 pixi run python -m workflow.builders.hermes_dimer_wf \
     --include-doublet
-qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32
+pixi run qlaunch-rapidfire
 #+end_src
 
 * Comparing the dimer searches
@@ -132,7 +146,7 @@ with =gprd_= or =eon_= in front:
 | =oracle_calls=       | evaluations of PET-MAD; one energy with its forces counts as one  |
 | =search_calls=       | the same without the calls that are not part of the search        |
 | =energy_eV=          | energy of the final midpoint above the start                      |
-| =curvature=          | curvature along the dimer (eV/Å^2)                                |
+| =curvature=          | negative curvature at the final midpoint (eV/Å^2), see below      |
 | =firetask_wall_s=    | wall time, with the start of the program and loading of the model |
 
 The calls outside the search are, for the GP driver, those that measure the
@@ -141,37 +155,72 @@ negative mode. For eOn it is one call for the energy of the start; eOn
 requires a negative curvature along the dimer. eOn also gives up when the
 energy rises 10 eV above the start.
 
+The curvatures of the two programs are different quantities. eOn gives the
+one along its dimer, which turns to the lowest mode of the Cartesian Hessian.
+The GP driver gives the one along the lowest mode of the mass-weighted
+Hessian. At the same saddle of =doublet_000= they are -13.4 and -8.1 eV/Å^2.
+
+The GP driver fits its hyperparameters with =inla=. The parameter
+=hyperparameter_mode= of =GprdDimerFiretask= selects =scg= instead.
+
 * Worker prerequisites
 
 Each FWorker needs:
 
-  - =GPR_OPTIM_GPRD= -> gprd binary path (default
-    =~/gpr_optim/build-scalapack-real/gprd=)
-  - =PETMAD_MODEL_DIR= -> NFS-shared dir, the FetchPetMadFiretask drops
-    the model file here once per workflow.
-  - =EON_BIN= -> =eonclient= for the baseline. =pixi install -e eon= puts one
-    into =.pixi/envs/eon/bin=. Without =EON_BIN= the firetask takes the one on
-    =PATH=.
-  - =metatomic-torch=, =metatensor-torch=, =vesin= visible at runtime
-    (per the elja_bench.sh LD_LIBRARY_PATH dance).
+  - =pixi= on =PATH=.
+  - The GP driver: a checkout of [[https://github.com/TheochemUI/gpridge][gpridge]] (formerly gpr_optim) whose pixi
+    environment =scalapack= has the packages gpridge, ase, metatomic-torch
+    and vesin. =GPR_OPTIM_REPO= names it, the default is =~/gpr_optim=.
+  - The eOn client of the baseline. =pixi install -e eon= puts one into
+    =.pixi/envs/eon/bin=. =EON_BIN= names it; without it the firetask takes
+    the =eonclient= on =PATH=.
 
-The =my_qadapter.yaml= =pre_rocket= block sets =FW_CONFIG_FILE= and
-=PATH=; per-suite tasks rely on the fworker env block in
-=my_fworker.yaml= for the rest.
+Both variables are in the =env= block of =my_fworker.yaml=. The =pre_rocket=
+block of =my_qadapter.yaml= sets =FW_CONFIG_FILE= and =PATH=.
+
+** The model
+
+All searches read =~/gpr-optim-fw/models/pet-mad-s-v1.5.0.pt=.
+=PETMAD_MODEL_DIR=, set where the builders run, names another directory. If
+the file is missing, the first firework of the workflow exports it with
+metatrain, for which it needs the internet. Where the compute nodes have no
+connection, run its command on the login node first:
+
+#+begin_src bash
+pixi exec --spec metatrain=2026.2.1 --spec python=3.12 \
+    mtt export lab-cosmo/upet models/pet-mad-s-v1.5.0.ckpt \
+    -o ~/gpr-optim-fw/models/pet-mad-s-v1.5.0.pt
+#+end_src
+
+The GP driver and eOn read the same file. Which releases of metatrain write
+one that both can read depends on the packages in the environment
+=scalapack=:
+
+| reader                                                     | 2026.2.1 | 2026.3.1 | 2026.4.1 |
+|------------------------------------------------------------+----------+----------+----------|
+| GP driver, metatensor-torch 0.8.5, metatomic-torch 0.1.8   | yes      | no       | no       |
+| GP driver, metatensor-torch 0.10.9, metatomic-torch 0.1.21 | no       | yes      | yes      |
+| eOn 3.7.1                                                  | yes      | yes      | yes      |
+
+=METATRAIN= in =workflow/firetasks/prep.py= is the release that the firework
+uses.
 
 * Status
 
-  - 2026-05-10: project scaffolded. End-to-end smoke test pending --
-    needs MongoDB stood up on elja and the d016 smoke workflow run
-    once.
-  - Mongo bootstrap, FW configs, three builders, four firetasks, harvest
-    csv writer all in place. Worker side untested.
+What has run, with gpridge 1.5.4, eOn 3.7.1 and one core for each search:
 
-* Internal references
+  - The d016 suite and ten systems of the Hermes suite (=singlet_000= to
+    =singlet_004=, =doublet_000= to =doublet_004=), through a LaunchPad on one
+    compute node. All eleven searches with eOn ended at a saddle point, after
+    563 to 3118 calls. None of the GP searches, with =inla=, had converged
+    after almost four hours, with 21 to 68 calls.
+  - Starts 0.1 Å from a saddle that eOn had found. Both programs return to
+    that saddle: for =doublet_000= eOn after 57 calls and the GP driver after
+    88 with =scg= and 227 with =inla=, for =singlet_001= eOn after 48 calls and
+    the GP driver after 98 with =scg=. The calls of the GP driver include 48
+    and 60 for the Hessian.
+  - The GP-accelerated NEB of =01_hcn=, which stops unconverged after 19
+    calls.
 
-  - =Software/amsel/2026-05-10-fireworks-amsel-orchestration.org= -- the
-    pattern this suite follows (apptainer mongo, qadapter, FW config
-    layout, workflow shape).
-  - =Software/GPOptim/Elja_Bench_Infrastructure_2026_05_10.org= -- elja
-    bootstrap details (gcc_linux-64, pet-mad model fetch, salloc shape,
-    libtorch determinism fix).
+Not tried: the queue adapter, the MongoDB container and the other systems of
+the Baker suite.

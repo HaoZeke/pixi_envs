@@ -4,11 +4,10 @@ Subprocesses into the gpr_optim project's pixi env and runs
 ``workflow.runners.neb_runner``. Mirrors the dimer firetask shape;
 writes ``metrics.gpneb.json`` + per-image .con files to the rundir.
 
-The previous EonNebFiretask invoked plain eonclient against
-metatomic, but the elja eonclient build has metatomic disabled, so
-that path was retired. The GP-accelerated NEB on the Baker set is
-what the paper compares to literature DFT NEB barriers; a plain eOn
-baseline can be re-added once a metatomic-enabled eonclient exists.
+The GP-accelerated NEB on the Baker set is what the paper compares to
+literature DFT NEB barriers. No firetask runs a plain NEB with eOn, but
+``PrepareNebInputsFiretask`` writes the ``config.ini`` of one: ``eonclient``
+of the ``eon`` environment runs it when it is started in the rundir.
 """
 
 from __future__ import annotations
