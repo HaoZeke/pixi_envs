@@ -42,7 +42,8 @@ gpr_optim_fw/
 │   └── builders/
 │       ├── d016_bench_wf.py   # smoke-test builder
 │       ├── baker_neb_wf.py
-│       └── hermes_dimer_wf.py
+│       ├── hermes_dimer_wf.py
+│       └── harvest.py         # tables of all suites (harvest-all)
 └── readme.org
 #+end_src
 
@@ -89,7 +90,9 @@ qlaunch rapidfire --maxjobs_block 4 --maxjobs_queue 4
 #+end_src
 
 Wait for the harvest fw to finish, then read
-=~/gpr-optim-fw/runs/d016_smoke/data/d016_smoke.csv=.
+=~/gpr-optim-fw/runs/d016_smoke/data/d016_smoke.csv=. While a suite is
+running, or after some of its searches fizzled, =pixi run harvest-all= writes
+the tables of all suites from the metrics that are there.
 
 ** 5. Add Baker NEB
 

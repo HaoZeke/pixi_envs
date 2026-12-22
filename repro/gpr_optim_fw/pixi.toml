@@ -11,7 +11,7 @@ version = "0.1.0"
 # Layout:
 #   config/           FW yaml templates (qadapter, fworker, FW_config)
 #   workflow/         firetasks/ + builders/ for the three benchmark suites
-#   scripts/          launchpad helpers, mongo bootstrap, harvest CLI
+#   scripts/          launchpad helpers, mongo bootstrap, Hermes inputs
 #   resources/        Baker / Hermes structures (pulled by fetch tasks)
 #   runs/             FW-managed scratch (gitignored)
 
@@ -37,7 +37,7 @@ add-d016-bench = { cmd = "python -m workflow.builders.d016_bench_wf", descriptio
 qlaunch-rapidfire = { cmd = "qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32", description = "Drain READY fws into elja's any_cpu queue" }
 
 # ---- Harvest ----
-harvest-all = "python -m workflow.builders.harvest"
+harvest-all = { cmd = "python -m workflow.builders.harvest", description = "Write the table of every suite from the metrics that are there" }
 
 # ---- Tests ----
 test = { cmd = "python -m pytest tests", description = "Tests of the builders and firetasks; needs no LaunchPad. In the eon environment they also run eOn" }
