@@ -1,4 +1,4 @@
-"""GP-accelerated NEB runner using ``gpr_optim.neb.GPNEB``.
+"""GP-accelerated NEB runner using ``gpridge.neb.GPNEB``.
 
 Reads reactant.con + product.con, builds an N-image chain, runs CI-NEB
 against PET-MAD via metatomic. Writes a metrics JSON + the converged
@@ -34,9 +34,9 @@ def main() -> int:
 
     from ase.io import read, write
     from metatomic.torch.ase_calculator import MetatomicCalculator
-    from gpr_optim.gp import GaussianProcess
-    from gpr_optim.surrogate import Surrogate
-    from gpr_optim.neb import GPNEB
+    from gpridge.gp import GaussianProcess
+    from gpridge.surrogate import Surrogate
+    from gpridge.neb import GPNEB
 
     rundir = args.rundir
     reactant = read(str(rundir / "reactant.con"))

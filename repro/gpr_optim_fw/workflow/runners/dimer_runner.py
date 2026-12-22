@@ -3,7 +3,7 @@ through the gpr_optim pixi env (which has the C++ extension built and
 metatomic libs on LD_LIBRARY_PATH).
 
 Reads pos.con + direction.dat from the rundir, calls
-``gpr_optim.dimer.GPDimer`` against PET-MAD via metatomic, and writes
+``gpridge.dimer.GPDimer`` against PET-MAD via metatomic, and writes
 metrics + the converged saddle geometry alongside.
 """
 
@@ -43,15 +43,15 @@ def main() -> int:
     parser.add_argument(
         "--surrogate",
         default="laplace_slice_delta",
-        help="Surrogate chain preset; see gpr_optim.surrogate.Surrogate",
+        help="Surrogate chain preset; see gpridge.surrogate.Surrogate",
     )
     args = parser.parse_args()
 
     from ase.io import read, write
     from metatomic.torch.ase_calculator import MetatomicCalculator
-    from gpr_optim.gp import GaussianProcess
-    from gpr_optim.surrogate import Surrogate
-    from gpr_optim.dimer import GPDimer
+    from gpridge.gp import GaussianProcess
+    from gpridge.surrogate import Surrogate
+    from gpridge.dimer import GPDimer
 
     rundir = args.rundir
     pos_path = rundir / "pos.con"
@@ -70,13 +70,9 @@ def main() -> int:
     if chain is None:
         raise ValueError(f"unknown surrogate preset: {args.surrogate}")
 
-    gp = GaussianProcess(chain=chain)
-    # The hyperparameter mode flag mirrors gprd's --hyperparameter-mode
-    # (INLA vs SCG). The Python class exposes this through the chain
-    # config; here we toggle via the env var pattern the C++ side reads.
-    import os as _os
-    _os.environ["GPR_HYPERPARAMETER_MODE"] = args.hyperparameter_mode
-
+    gp = GaussianProcess(
+        chain=chain.with_hyperparameter_mode(args.hyperparameter_mode)
+    )
     dimer = GPDimer(atoms, oracle=oracle, gp=gp, orient=orient, seed=args.seed)
 
     t0 = time.monotonic()
