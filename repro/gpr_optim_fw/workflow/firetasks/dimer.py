@@ -1,9 +1,9 @@
 """Dimer firetasks: the GP-accelerated search and its plain baseline.
 
 ``GprdDimerFiretask`` subprocesses into the gpr_optim project's pixi env
-(the one with the nanobind C++ extension already built and metatomic libs
-on LD_LIBRARY_PATH) and runs the GPDimer driver via
-``workflow.runners.dimer_runner``. Reading the firetask in isolation:
+(the one with the nanobind C++ extension already built and metatomic) and
+runs the GPDimer driver via ``workflow.runners.dimer_runner``. Reading the
+firetask in isolation:
 
   1. Worker pulls a READY firework off the LaunchPad.
   2. Pre-rocket has already cd'd into ~/gpr_optim_fw and activated the

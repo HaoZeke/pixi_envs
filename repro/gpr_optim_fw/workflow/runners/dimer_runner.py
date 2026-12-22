@@ -1,6 +1,6 @@
 """GP-accelerated dimer search runner. Invoked by the FW dimer firetask
 through the gpr_optim pixi env (which has the C++ extension built and
-metatomic libs on LD_LIBRARY_PATH).
+metatomic).
 
 Reads pos.con + direction.dat from the rundir, calls
 ``gpridge.dimer.GPDimer`` against PET-MAD via metatomic, and writes

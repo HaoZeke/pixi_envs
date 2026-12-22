@@ -19,8 +19,9 @@ job_name: gpr_optim_fw
 logdir: /users/home/rog32/gpr-optim-fw/logs/qlaunch
 pre_rocket: |
   set -uo pipefail
-  export PATH="$HOME/.pixi/envs/eon/bin:$HOME/.pixi/bin:$PATH"
-  export LD_LIBRARY_PATH="$HOME/.pixi/envs/eon/lib:${LD_LIBRARY_PATH:-}"
+  # No LD_LIBRARY_PATH for eOn: its libtorch would also reach the GP driver,
+  # whose torch then fails to load. eonclient finds its libraries without it.
+  export PATH="$HOME/.pixi/bin:$PATH"
   export FW_CONFIG_FILE=/users/home/rog32/gpr-optim-fw/configs/FW_config.yaml
   # The workflow package is editable-installed in this project's pixi env;
   # cd into it so subprocess invocations of `python -m workflow.builders.*`
