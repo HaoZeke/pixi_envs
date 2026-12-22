@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import shutil
-import subprocess
 from pathlib import Path
 
 from fireworks import FiretaskBase, FWAction
 from fireworks.utilities.fw_utilities import explicit_serialize
 
+from workflow.firetasks._run import write_eon_input
 from workflow.settings import petmad_model_path
 
 
@@ -151,45 +151,25 @@ class PrepareNebInputsFiretask(FiretaskBase):
             ase.io.write(str(out_dir / "reactant.con"), reactant_atm)
             ase.io.write(str(out_dir / "product.con"), aligned.atoms)
 
-        model_path = self["model_path"]
-        config_overrides = self.get("config_overrides", {}) or {}
-        _write_neb_config(
-            out_dir / "config.ini", model_path, n_images, config_overrides
-        )
+        settings = {
+            "Main": {"job": "nudged_elastic_band"},
+            "Potential": {"potential": "metatomic"},
+            "Metatomic": {"model_path": self["model_path"], "device": "cpu"},
+            "Nudged Elastic Band": {
+                "images": n_images,
+                "spring": 5.0,
+                "max_iterations": 1000,
+                "converged_force": 0.005,
+                "climbing_image_method": True,
+            },
+            "Optimizer": {
+                "opt_method": "cg",
+                "max_iterations": 2000,
+                "converged_force": 0.005,
+            },
+        }
+        write_eon_input(out_dir, settings, self.get("config_overrides"))
 
         return FWAction(
             update_spec={f"neb_{self['system_id']}_dir": str(out_dir)}
         )
-
-
-def _write_neb_config(path: Path, model_path: str, n_images: int, overrides: dict):
-    base = {
-        "Main": {
-            "job": "nudged_elastic_band",
-            "potential": "metatomic",
-        },
-        "Nudged Elastic Band": {
-            "images": str(n_images),
-            "spring": "5.0",
-            "max_iterations": "1000",
-            "converged_force": "0.005",
-            "climbing_image_method": "true",
-        },
-        "Optimizer": {
-            "opt_method": "cg",
-            "max_iterations": "2000",
-            "converged_force": "0.005",
-        },
-        "Metatomic": {
-            "model_path": model_path,
-            "device": "cpu",
-        },
-    }
-    for section, items in overrides.items():
-        base.setdefault(section, {}).update(items)
-    with path.open("w") as f:
-        for section, items in base.items():
-            f.write(f"[{section}]\n")
-            for key, value in items.items():
-                f.write(f"{key} = {value}\n")
-            f.write("\n")
