@@ -49,10 +49,11 @@ gpr_optim_fw/
 
 ** 1. Sync the project tree
 
+From this directory:
+
 #+begin_src bash
 rsync -av --exclude='.pixi' --exclude='runs' --exclude='*.sif' \
-    ~/Git/Github/epfl/pixi_envs/repro/gpr_optim_fw/ \
-    elja:~/gpr_optim_fw/
+    ./ elja:~/gpr_optim_fw/
 ssh elja 'mkdir -p ~/gpr-optim-fw/{configs,logs/{qlaunch,launchpad},mongodb/data,runs,models}'
 ssh elja 'cp ~/gpr_optim_fw/config/{FW_config,my_qadapter,my_fworker}.yaml ~/gpr-optim-fw/configs/'
 ssh elja 'cp ~/gpr_optim_fw/config/my_launchpad.yaml.template ~/gpr-optim-fw/configs/my_launchpad.yaml'
@@ -93,10 +94,9 @@ non-contended any_cpu node).
 
 ** 5. Add Baker NEB
 
-The Baker structures live in =nebmmf_repro=; that checkout must be
-reachable from the worker. Easiest path: rsync nebmmf_repro to elja
-under =~/Git/Github/epfl/pixi_envs/repro/= or pass =--source= to the
-builder pointing at the elja-side path.
+The Baker structures live in =nebmmf_repro=, in
+=eonRuns/resources/icFSM/baker=; that checkout must be reachable from the
+worker. Pass its path with =--source=.
 
 #+begin_src bash
 pixi run python -m workflow.builders.baker_neb_wf --source $HOME/<path>/baker
@@ -105,12 +105,12 @@ qlaunch rapidfire
 
 ** 6. Add Hermes dimer (full GP vs baseline)
 
-The Hermes inputs are produced by =gprd_zbl='s prepare_files step; mirror
-that to elja first. Then:
+=scripts/prepare_sella_si_inputs.py= writes the Hermes inputs from
+=sella_si_data.zip= to the place where the builder looks for them:
 
 #+begin_src bash
+pixi run python -m scripts.prepare_sella_si_inputs --zip <path>/sella_si_data.zip
 pixi run python -m workflow.builders.hermes_dimer_wf \
-    --source $HOME/Git/Github/epfl/pixi_envs/repro/gprd_zbl/runs/automated/snake_runs \
     --include-doublet \
     --ranks 8
 qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32
