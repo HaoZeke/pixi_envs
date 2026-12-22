@@ -11,8 +11,6 @@ Sources Baker structures from the nebmmf_repro checkout.
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 from pathlib import Path
 
 from fireworks import Firework, LaunchPad, Workflow
@@ -23,6 +21,7 @@ from workflow.firetasks import (
     HarvestNebFiretask,
     PrepareNebInputsFiretask,
 )
+from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
 # Baker 25 systems live under nebmmf_repro/eonRuns/resources/icFSM/baker/.
@@ -36,22 +35,7 @@ DEFAULT_SOURCE = (
     / "icFSM"
     / "baker"
 )
-DEFAULT_OUT_ROOT = Path.home() / "gpr-optim-fw" / "runs" / "baker_neb"
-
-
-def _resolve_model_path(model_name: str) -> Path:
-    """Compute the path PetMad will land at; fetch firetask just ensures
-    the file is there. Resolved at builder time so downstream firetasks
-    can carry a literal path string instead of relying on FW spec
-    interpolation (which is not automatic for arbitrary firetask
-    fields)."""
-    import os as _os
-    model_dir = Path(
-        _os.environ.get(
-            "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-        )
-    )
-    return model_dir / f"{model_name}.pt"
+DEFAULT_OUT_ROOT = RUNS_ROOT / "baker_neb"
 
 
 def _discover_systems(source_root: Path) -> list[tuple[str, Path, Path]]:
@@ -77,8 +61,9 @@ def build(
             f"No Baker systems under {source_root}; expected ipath_000/001.con"
         )
 
+    model_path = petmad_model_path(model_name)
     fetch_fw = Firework(
-        FetchPetMadFiretask(model_name=model_name),
+        FetchPetMadFiretask(model_name=model_name, model_dir=str(model_path.parent)),
         name="fetch-petmad",
     )
 
@@ -93,7 +78,7 @@ def build(
                 reactant_con=str(reactant),
                 product_con=str(product),
                 out_dir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
+                model_path=str(model_path),
                 # nebmmf_repro/eonRuns/config/general_config.yml has
                 # use_ira: False on every Baker entry -- the small
                 # gas-phase systems (HCN, HCCH, etc.) don't need
@@ -112,7 +97,7 @@ def build(
             EonNebFiretask(
                 system_id=sys_id,
                 rundir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
+                model_path=str(model_path),
                 n_intermediate=8,
                 fmax=0.05,
                 steps=500,

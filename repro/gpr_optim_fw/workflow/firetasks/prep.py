@@ -9,7 +9,6 @@ template materialisation. The compute-heavy follow-ons live in
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,15 +16,18 @@ from pathlib import Path
 from fireworks import FiretaskBase, FWAction
 from fireworks.utilities.fw_utilities import explicit_serialize
 
+from workflow.settings import petmad_model_path
+
 
 @explicit_serialize
 class FetchPetMadFiretask(FiretaskBase):
     """Resolve the PET-MAD model file under PETMAD_MODEL_DIR.
 
-    The fworker env points PETMAD_MODEL_DIR at a NFS path. If the requested
-    model file is already there with the right SHA256 we no-op; otherwise we
-    download it via metatomic's HuggingFace helper. The file is host-shared
-    so subsequent dimer / NEB firetasks read it without re-downloading.
+    The builders pass the directory that the searches read as ``model_dir``.
+    If the requested model file is already there with the right SHA256 we
+    no-op; otherwise we download it via metatomic's HuggingFace helper. The
+    file is host-shared so subsequent dimer / NEB firetasks read it without
+    re-downloading.
     """
 
     required_params = ["model_name"]
@@ -33,13 +35,10 @@ class FetchPetMadFiretask(FiretaskBase):
 
     def run_task(self, fw_spec):
         model_name = self["model_name"]
-        model_dir = Path(
-            self.get("model_dir") or os.environ.get(
-                "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-            )
-        )
-        model_dir.mkdir(parents=True, exist_ok=True)
-        target = model_dir / f"{model_name}.pt"
+        target = petmad_model_path(model_name)
+        if self.get("model_dir"):
+            target = Path(self["model_dir"]) / target.name
+        target.parent.mkdir(parents=True, exist_ok=True)
 
         want_sha = self.get("sha256")
         if target.is_file():

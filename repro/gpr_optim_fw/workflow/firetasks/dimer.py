@@ -20,13 +20,13 @@ LD_LIBRARY_PATH) and runs the GPDimer driver via
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import time
 from pathlib import Path
 
 from fireworks import FiretaskBase, FWAction
 from fireworks.utilities.fw_utilities import explicit_serialize
+
+from workflow.firetasks._run import run_gp_driver
+from workflow.settings import DIMER_LIMITS
 
 
 @explicit_serialize
@@ -42,61 +42,20 @@ class GprdDimerFiretask(FiretaskBase):
     ]
 
     def run_task(self, fw_spec):
-        rundir = Path(self["rundir"])
-        rundir.mkdir(parents=True, exist_ok=True)
-        repo = Path(
-            self.get("gpr_optim_repo")
-            or os.environ.get("GPR_OPTIM_REPO", str(Path.home() / "gpr_optim"))
-        )
-
-        cmd = [
-            "pixi", "run", "-e", "scalapack",
-            "python", "-m", "workflow.runners.dimer_runner",
-            "--rundir", str(rundir),
-            "--model-path", str(self["model_path"]),
-            "--hyperparameter-mode", self.get("hyperparameter_mode") or "inla",
-            "--surrogate", self.get("surrogate") or "laplace_slice_delta",
-            "--fmax", str(self.get("fmax") or 0.005),
-            "--steps", str(self.get("steps") or 2000),
-            "--seed", str(self.get("seed") or 42),
-        ]
-
-        # The runner package lives in ~/gpr_optim_fw but the heavy pixi
-        # env lives under ~/gpr_optim/.pixi/envs/scalapack. Point pixi
-        # at the gpr_optim project and prepend the gpr_optim_fw root to
-        # PYTHONPATH so `python -m workflow.runners.dimer_runner`
-        # resolves either way (whether or not the package is pip-
-        # installed into the scalapack env).
-        env = dict(os.environ)
-        gpr_optim_fw_root = str(Path(__file__).resolve().parents[2])
-        env["PYTHONPATH"] = (
-            f"{gpr_optim_fw_root}:{env.get('PYTHONPATH', '')}".rstrip(":")
-        )
-
-        log_path = rundir / "gprd.log"
-        t0 = time.monotonic()
-        with log_path.open("w") as fout:
-            proc = subprocess.run(
-                cmd, cwd=str(repo), env=env,
-                stdout=fout, stderr=subprocess.STDOUT,
-            )
-        wall = time.monotonic() - t0
-
-        metrics_path = rundir / "metrics.gprd.json"
-        metrics = {}
-        if metrics_path.is_file():
-            metrics = json.loads(metrics_path.read_text())
-        metrics["firetask_wall_s"] = wall
-        metrics["firetask_returncode"] = proc.returncode
-        metrics["log_path"] = str(log_path)
-        metrics_path.write_text(json.dumps(metrics, indent=2))
-
-        return FWAction(
-            stored_data={"metrics": metrics},
-            update_spec={
-                f"system_{self['system_id']}_gprd_metrics": str(metrics_path),
-                f"system_{self['system_id']}_gprd_returncode": proc.returncode,
-            },
+        limits = {name: self.get(name, value) for name, value in DIMER_LIMITS.items()}
+        return run_gp_driver(
+            self,
+            fw_spec,
+            "gprd",
+            "dimer_runner",
+            [
+                "--model-path", str(self["model_path"]),
+                "--hyperparameter-mode", self.get("hyperparameter_mode") or "inla",
+                "--surrogate", self.get("surrogate") or "laplace_slice_delta",
+                "--fmax", str(limits["fmax"]),
+                "--steps", str(limits["steps"]),
+                "--seed", str(limits["seed"]),
+            ],
         )
 
 

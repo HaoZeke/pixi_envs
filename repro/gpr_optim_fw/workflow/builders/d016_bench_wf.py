@@ -12,30 +12,16 @@ from pathlib import Path
 
 from fireworks import Firework, LaunchPad, Workflow
 
-from workflow.firetasks import (
-    EonDimerBaselineFiretask,
-    FetchPetMadFiretask,
-    GprdDimerFiretask,
-    HarvestDimerFiretask,
-    PrepareDimerInputsFiretask,
-)
+from workflow.builders._dimer import dimer_fireworks
+from workflow.firetasks import FetchPetMadFiretask, HarvestDimerFiretask
+from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
 DEFAULT_SOURCE = (
     Path.home() / "gpr_optim" / "bench_data" / "petmad"
 )
-DEFAULT_OUT_ROOT = Path.home() / "gpr-optim-fw" / "runs" / "d016_smoke"
+DEFAULT_OUT_ROOT = RUNS_ROOT / "d016_smoke"
 SYSTEM_ID = "d016"
-
-
-def _resolve_model_path(model_name: str) -> Path:
-    import os as _os
-    model_dir = Path(
-        _os.environ.get(
-            "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-        )
-    )
-    return model_dir / f"{model_name}.pt"
 
 
 def build(
@@ -52,43 +38,20 @@ def build(
             "d016_direction.dat"
         )
 
+    model_path = petmad_model_path(model_name)
     fetch_fw = Firework(
-        FetchPetMadFiretask(model_name=model_name),
+        FetchPetMadFiretask(model_name=model_name, model_dir=str(model_path.parent)),
         name="fetch-petmad",
     )
-
-    rundir = out_root / SYSTEM_ID
-    prep = Firework(
-        PrepareDimerInputsFiretask(
-            system_id=SYSTEM_ID,
-            reactant_con=str(pos),
-            initial_direction=str(direction),
-            out_dir=str(rundir),
-            model_path=str(_resolve_model_path(model_name)),
-        ),
+    prep, searches = dimer_fireworks(
+        SYSTEM_ID,
+        pos,
+        direction,
+        out_root / SYSTEM_ID,
+        model_path,
         parents=[fetch_fw],
-        name=f"prep-{SYSTEM_ID}",
+        baseline=include_baseline,
     )
-    searches = [
-        Firework(
-            GprdDimerFiretask(
-                system_id=SYSTEM_ID,
-                rundir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
-            ),
-            parents=[prep],
-            name=f"dimer-gprd-{SYSTEM_ID}",
-        )
-    ]
-    if include_baseline:
-        searches.append(
-            Firework(
-                EonDimerBaselineFiretask(system_id=SYSTEM_ID, rundir=str(rundir)),
-                parents=[prep],
-                name=f"dimer-eon-{SYSTEM_ID}",
-            )
-        )
-
     harvest = Firework(
         HarvestDimerFiretask(
             suite_name="d016_smoke",

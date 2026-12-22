@@ -39,9 +39,9 @@ def test_d016_runs_both_dimers(sources, tmp_path):
     workflow = d016_bench_wf.build(sources / "d016", tmp_path / "runs")
     assert graph(workflow) == {
         "fetch-petmad": set(),
-        "prep-d016": {"fetch-petmad"},
-        "dimer-gprd-d016": {"prep-d016"},
-        "dimer-eon-d016": {"prep-d016"},
+        "prep-dimer-d016": {"fetch-petmad"},
+        "dimer-gprd-d016": {"prep-dimer-d016"},
+        "dimer-eon-d016": {"prep-dimer-d016"},
         "harvest-d016": {"dimer-gprd-d016", "dimer-eon-d016"},
     }
 

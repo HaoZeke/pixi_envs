@@ -21,13 +21,9 @@ from pathlib import Path
 
 from fireworks import Firework, LaunchPad, Workflow
 
-from workflow.firetasks import (
-    EonDimerBaselineFiretask,
-    FetchPetMadFiretask,
-    GprdDimerFiretask,
-    HarvestDimerFiretask,
-    PrepareDimerInputsFiretask,
-)
+from workflow.builders._dimer import dimer_fireworks
+from workflow.firetasks import FetchPetMadFiretask, HarvestDimerFiretask
+from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
 DEFAULT_SOURCE = (
@@ -37,17 +33,7 @@ DEFAULT_SOURCE = (
     # from there directly; no gprd_zbl/snake_runs dependency.
     Path.home() / "gpr-optim-fw" / "inputs" / "hermes"
 )
-DEFAULT_OUT_ROOT = Path.home() / "gpr-optim-fw" / "runs" / "hermes_dimer"
-
-
-def _resolve_model_path(model_name: str) -> Path:
-    import os as _os
-    model_dir = Path(
-        _os.environ.get(
-            "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-        )
-    )
-    return model_dir / f"{model_name}.pt"
+DEFAULT_OUT_ROOT = RUNS_ROOT / "hermes_dimer"
 
 
 def _discover_systems(
@@ -95,84 +81,38 @@ def build(
             "run scripts/prepare_sella_si_inputs.py first"
         )
 
+    model_path = petmad_model_path(model_name)
     fetch_fw = Firework(
-        FetchPetMadFiretask(model_name=model_name),
+        FetchPetMadFiretask(model_name=model_name, model_dir=str(model_path.parent)),
         name="fetch-petmad",
     )
-
-    out_csv = out_root / "data" / "hermes_dimer.csv"
-    final_dimer_fws: list[Firework] = []
+    prep_fws: list[Firework] = []
+    search_fws: list[Firework] = []
     for sys_id, pos, direction in systems:
-        rundir = out_root / sys_id
-        prep = Firework(
-            PrepareDimerInputsFiretask(
-                system_id=sys_id,
-                reactant_con=str(pos),
-                initial_direction=str(direction),
-                out_dir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
-            ),
+        prep, searches = dimer_fireworks(
+            sys_id,
+            pos,
+            direction,
+            out_root / sys_id,
+            model_path,
             parents=[fetch_fw],
-            name=f"prep-dimer-{sys_id}",
+            gprd=not skip_gprd,
+            baseline=not skip_baseline,
         )
-
-        per_system_terminals: list[Firework] = []
-        if not skip_gprd:
-            gprd_fw = Firework(
-                GprdDimerFiretask(
-                    system_id=sys_id,
-                    rundir=str(rundir),
-                    model_path=str(_resolve_model_path(model_name)),
-                ),
-                parents=[prep],
-                name=f"dimer-gprd-{sys_id}",
-            )
-            per_system_terminals.append(gprd_fw)
-        if not skip_baseline:
-            eon_fw = Firework(
-                EonDimerBaselineFiretask(
-                    system_id=sys_id,
-                    rundir=str(rundir),
-                ),
-                parents=[prep],
-                name=f"dimer-eon-{sys_id}",
-            )
-            per_system_terminals.append(eon_fw)
-
-        final_dimer_fws.extend(per_system_terminals)
+        prep_fws.append(prep)
+        search_fws.extend(searches)
 
     harvest = Firework(
         HarvestDimerFiretask(
             suite_name="hermes_dimer",
-            out_csv=str(out_csv),
+            out_csv=str(out_root / "data" / "hermes_dimer.csv"),
             system_ids=[s[0] for s in systems],
         ),
-        parents=final_dimer_fws,
+        parents=search_fws,
         name="harvest-hermes-dimer",
     )
 
-    fws = [fetch_fw]
-    fws += [fw for fw in final_dimer_fws if fw.name.startswith("prep")]
-    fws += [fw for fw in final_dimer_fws]
-    # Dedup while preserving order
-    seen = set()
-    unique = []
-    for fw in [fetch_fw, *final_dimer_fws, harvest]:
-        if id(fw) in seen:
-            continue
-        seen.add(id(fw))
-        unique.append(fw)
-    # Add the prep fws by walking parents.
-    parents_map = {}
-    for fw in final_dimer_fws:
-        for p in fw.parents:
-            parents_map[id(p)] = p
-    for p in parents_map.values():
-        if id(p) not in seen:
-            seen.add(id(p))
-            unique.append(p)
-
-    return Workflow(unique, name="hermes_dimer")
+    return Workflow([fetch_fw, *prep_fws, *search_fws, harvest], name="hermes_dimer")
 
 
 def main():
