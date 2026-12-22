@@ -8,10 +8,11 @@ Per system:
   4. dimer-eon-{system_id}: plain eonclient from the same start
   5. harvest-hermes: csv with per-system gprd vs baseline metrics
 
-Source: gprd_zbl/runs/automated/<rundir>/<spin>/<index>/{pos.con,direction.dat}
-which is the materialised Hermes/Sella benchmark (singlets 000..264 +
-doublets 000..234 = 500 systems). For PET-MAD-only (this paper), spin
-is single-tier; we bench the singlet set unless --include-doublet is set.
+Source: <spin>/<index>/{pos.con,direction.dat}, which
+scripts/prepare_sella_si_inputs.py writes from the Hermes/Sella benchmark
+(singlets 000..264 + doublets 000..234 = 500 systems). For PET-MAD-only
+(this paper), spin is single-tier; we bench the singlet set unless
+--include-doublet is set.
 """
 
 from __future__ import annotations
@@ -26,13 +27,8 @@ from workflow.firetasks import FetchPetMadFiretask, HarvestDimerFiretask
 from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
-DEFAULT_SOURCE = (
-    # On elja: scripts/prepare_sella_si_inputs.py drops per-system
-    # rundirs under ~/gpr-optim-fw/inputs/hermes/{singlet,doublet}/<NNN>/
-    # with pos.con + direction.dat + displacement.con. Builder reads
-    # from there directly; no gprd_zbl/snake_runs dependency.
-    Path.home() / "gpr-optim-fw" / "inputs" / "hermes"
-)
+# Where scripts/prepare_sella_si_inputs.py writes by default.
+DEFAULT_SOURCE = Path.home() / "gpr-optim-fw" / "inputs" / "hermes"
 DEFAULT_OUT_ROOT = RUNS_ROOT / "hermes_dimer"
 
 
