@@ -59,7 +59,6 @@ def test_hermes_harvest_waits_for_every_search(sources, tmp_path):
         sources / "hermes",
         tmp_path / "runs",
         include_doublet=True,
-        skip_baseline=False,
     )
     systems = ("singlet_000", "singlet_001", "doublet_000")
     searches = {f"dimer-{kind}-{s}" for s in systems for kind in ("gprd", "eon")}
@@ -73,25 +72,20 @@ def test_hermes_harvest_waits_for_every_search(sources, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("builder", "source", "fireworks"),
+    ("builder", "source", "options", "fireworks"),
     [
-        (d016_bench_wf, "d016", 5),
-        (hermes_dimer_wf, "hermes", 6),
-        (baker_neb_wf, "baker", 4),
+        (d016_bench_wf, "d016", [], 5),
+        (d016_bench_wf, "d016", ["--no-baseline"], 4),
+        (hermes_dimer_wf, "hermes", [], 8),
+        (hermes_dimer_wf, "hermes", ["--skip-baseline"], 6),
+        (hermes_dimer_wf, "hermes", ["--skip-gprd"], 6),
+        (baker_neb_wf, "baker", [], 4),
     ],
 )
-def test_dry_run(builder, source, fireworks, sources, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "builder",
-            "--source",
-            str(sources / source),
-            "--out",
-            str(tmp_path / "runs"),
-            "--dry-run",
-        ],
-    )
+def test_dry_run(
+    builder, source, options, fireworks, sources, tmp_path, monkeypatch, capsys
+):
+    paths = ["--source", str(sources / source), "--out", str(tmp_path / "runs")]
+    monkeypatch.setattr(sys, "argv", ["builder", *paths, "--dry-run", *options])
     builder.main()
     assert f"{fireworks} fireworks" in capsys.readouterr().out

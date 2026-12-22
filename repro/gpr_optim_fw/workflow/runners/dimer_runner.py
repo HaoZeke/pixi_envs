@@ -17,6 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
+from workflow.settings import DIMER_LIMITS, METRICS_FILES
+
 
 def _load_orient(path: Path) -> np.ndarray:
     """Read eOn-style direction.dat (one `x y z` per atom)."""
@@ -37,9 +39,9 @@ def main() -> int:
     parser.add_argument("--model-path", type=Path, required=True)
     parser.add_argument("--hyperparameter-mode", default="inla",
                         choices=("inla", "scg"))
-    parser.add_argument("--fmax", type=float, default=0.005)
-    parser.add_argument("--steps", type=int, default=2000)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--fmax", type=float, default=DIMER_LIMITS["fmax"])
+    parser.add_argument("--steps", type=int, default=DIMER_LIMITS["steps"])
+    parser.add_argument("--seed", type=int, default=DIMER_LIMITS["seed"])
     parser.add_argument(
         "--surrogate",
         default="laplace_slice_delta",
@@ -84,17 +86,22 @@ def main() -> int:
 
     metrics = {
         "converged": bool(converged),
+        "termination_reason": dimer.termination_reason,
         "wall_s": wall,
         "elapsed_s": dimer.elapsed_s,
         "oracle_calls": dimer.oracle_calls,
+        # Without the calls that check the index of the saddle at the end.
+        "search_calls": dimer.oracle_calls - dimer.n_certificate_calls,
         "outer_iterations": dimer.outer_iterations,
         "energy_eV": dimer.energy_eV,
+        "absolute_energy_eV": dimer.absolute_energy_eV,
+        "curvature": dimer.curvature,
         "fmax": args.fmax,
         "hyperparameter_mode": args.hyperparameter_mode,
         "surrogate": args.surrogate,
         "saddle_con": str(rundir / "saddle.con"),
     }
-    (rundir / "metrics.gprd.json").write_text(json.dumps(metrics, indent=2))
+    (rundir / METRICS_FILES["gprd"]).write_text(json.dumps(metrics, indent=2))
     print(f"converged={converged} wall={wall:.2f}s "
           f"oracle_calls={dimer.oracle_calls} "
           f"outer_iterations={dimer.outer_iterations}")

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from fireworks import FWAction
+from rgpycrumbs.eon.helpers import write_eon_config
 
 from workflow.settings import METRICS_FILES
 
@@ -17,12 +18,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def worker_env(fw_spec, name: str) -> str | None:
-    """Value of *name* on this worker.
+    """Value of *name* on this worker, with a leading ``~`` expanded.
 
     FireWorks puts the ``env`` block of ``my_fworker.yaml`` into the spec as
     ``_fw_env`` and does not export it, so the block is read first.
     """
-    return (fw_spec.get("_fw_env") or {}).get(name) or os.environ.get(name)
+    value = (fw_spec.get("_fw_env") or {}).get(name) or os.environ.get(name)
+    return value and os.path.expanduser(value)
+
+
+def write_eon_input(workdir: Path, settings: dict, overrides: dict | None) -> None:
+    """Write ``config.ini`` with *settings*, some of them replaced."""
+    for section, items in (overrides or {}).items():
+        settings.setdefault(section, {}).update(items)
+    write_eon_config(workdir, settings)
 
 
 def spec_key(kind: str, system_id: str) -> str:

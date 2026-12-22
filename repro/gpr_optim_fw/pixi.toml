@@ -40,12 +40,12 @@ qlaunch-rapidfire = { cmd = "qlaunch rapidfire --maxjobs_block 32 --maxjobs_queu
 harvest-all = "python -m workflow.builders.harvest"
 
 # ---- Tests ----
-test = { cmd = "python -m pytest tests", description = "Tests of the builders and firetasks; needs no LaunchPad" }
+test = { cmd = "python -m pytest tests", description = "Tests of the builders and firetasks; needs no LaunchPad. In the eon environment they also run eOn" }
 
 [dependencies]
 # Light env -- only what the FW driver process needs. Worker firetasks shell
-# out to gprd / eonclient binaries from the gpr_optim and gprd_zbl pixi
-# envs respectively, so we do not duplicate the metatomic/torch stack here.
+# out to the GP driver in the gpr_optim pixi env and to the eonclient of the
+# eon environment below, so we do not duplicate the metatomic/torch stack here.
 python = ">=3.11.5,<3.13"
 pip = ">=25.1.1,<26"
 pymongo = ">=4.10,<5"
@@ -65,11 +65,21 @@ pytest = ">=8"
 fireworks = ">=2.1.3,<3"
 huggingface-hub = ">=0.26,<1"
 gpr_optim_fw = { path = ".", editable = true }
-# rgpycrumbs supplies IRA alignment (rgpycrumbs.geom.api.alignment) and
-# eOn helper writers used by the prep firetasks. Same version range as
-# eon_orchestrator + nebmmf_repro consume.
-rgpycrumbs = ">=1.6.1,<2"
+# rgpycrumbs supplies IRA alignment (rgpycrumbs.geom.api.alignment) and,
+# with eon-schema, the writer of eOn's config.ini and the reader of its
+# results.dat.
+rgpycrumbs = { version = ">=1.10.4,<2", extras = ["eon"] }
+eon-schema = ">=0.2.3,<1"
 
 # We deliberately do NOT add mongodb here -- the LaunchPad mongo on elja
 # runs out of a singularity container (mongo:7), not the pixi env. See
 # scripts/mongo_up.sh.
+
+# The client of the plain dimer baseline. It has to be as new as the metatomic
+# that exported the model: 2.16 aborts on a PET-MAD-S v1.5.0 from metatrain
+# 2026.4, 3.7.1 reads it.
+[feature.eon.dependencies]
+eon = ">=3.7.1,<4"
+
+[environments]
+eon = ["eon"]

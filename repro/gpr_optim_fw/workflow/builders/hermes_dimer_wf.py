@@ -2,10 +2,10 @@
 
 Per system:
   1. fetch-petmad (shared root fw)
-  2. prep-{system_id}: copy pos.con / direction.dat into the per-system
-     rundir, write metatomic-flavoured config.ini
+  2. prep-dimer-{system_id}: copy pos.con / direction.dat into the
+     per-system rundir
   3. dimer-gprd-{system_id}: GP-accelerated dimer, INLA-mode hyperparams
-  4. dimer-eon-{system_id}: plain eonclient on the same rundir
+  4. dimer-eon-{system_id}: plain eonclient from the same start
   5. harvest-hermes: csv with per-system gprd vs baseline metrics
 
 Source: gprd_zbl/runs/automated/<rundir>/<spin>/<index>/{pos.con,direction.dat}
@@ -71,7 +71,7 @@ def build(
     model_name: str = "pet-mad-s-v1.5.0",
     include_doublet: bool = False,
     limit: int | None = None,
-    skip_baseline: bool = True,
+    skip_baseline: bool = False,
     skip_gprd: bool = False,
 ) -> Workflow:
     systems = _discover_systems(source_root, include_doublet, limit)
@@ -122,12 +122,9 @@ def main():
     parser.add_argument("--model-name", default="pet-mad-s-v1.5.0")
     parser.add_argument("--include-doublet", action="store_true")
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument(
-        "--skip-baseline", action="store_true", default=True,
-        help="Default true: eonclient on elja lacks metatomic. The "
-             "baseline branch is parked until that ships.",
-    )
-    parser.add_argument("--skip-gprd", action="store_true")
+    searches = parser.add_mutually_exclusive_group()
+    searches.add_argument("--skip-baseline", action="store_true")
+    searches.add_argument("--skip-gprd", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

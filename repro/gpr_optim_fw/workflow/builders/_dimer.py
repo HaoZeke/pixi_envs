@@ -31,30 +31,22 @@ def dimer_fireworks(
             reactant_con=str(pos),
             initial_direction=str(direction),
             out_dir=str(rundir),
-            model_path=str(model_path),
         ),
         parents=parents,
         name=f"prep-dimer-{system_id}",
     )
-    searches = []
-    if gprd:
-        searches.append(
-            Firework(
-                GprdDimerFiretask(
-                    system_id=system_id,
-                    rundir=str(rundir),
-                    model_path=str(model_path),
-                ),
-                parents=[prep],
-                name=f"dimer-gprd-{system_id}",
-            )
+    searches = [
+        Firework(
+            firetask(
+                system_id=system_id, rundir=str(rundir), model_path=str(model_path)
+            ),
+            parents=[prep],
+            name=f"dimer-{kind}-{system_id}",
         )
-    if baseline:
-        searches.append(
-            Firework(
-                EonDimerBaselineFiretask(system_id=system_id, rundir=str(rundir)),
-                parents=[prep],
-                name=f"dimer-eon-{system_id}",
-            )
+        for kind, firetask, wanted in (
+            ("gprd", GprdDimerFiretask, gprd),
+            ("eon", EonDimerBaselineFiretask, baseline),
         )
+        if wanted
+    ]
     return prep, searches

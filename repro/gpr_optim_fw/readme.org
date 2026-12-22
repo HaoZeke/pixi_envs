@@ -33,6 +33,7 @@ gpr_optim_fw/
 │   ├── mongo_down.sh
 │   └── mongo_status.sh
 ├── workflow/
+│   ├── settings.py            # paths, limits and file names shared by all parts
 │   ├── firetasks/
 │   │   ├── prep.py            # FetchPetMadFiretask + Prepare{Dimer,Neb}Inputs
 │   │   ├── dimer.py           # GprdDimerFiretask + EonDimerBaselineFiretask
@@ -113,6 +114,30 @@ pixi run python -m workflow.builders.hermes_dimer_wf \
 qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32
 #+end_src
 
+* Comparing the dimer searches
+
+Both searches of a system start from the same =pos.con= along the same
+=direction.dat=, and both stop when the norm of the whole force vector at
+the midpoint of the dimer is below 0.005 eV/Å (=DIMER_LIMITS= in
+=workflow/settings.py=). The table of a suite has the same columns for both,
+with =gprd_= or =eon_= in front:
+
+| column               | meaning                                                           |
+|----------------------+-------------------------------------------------------------------|
+| =converged=          | the search ended at a saddle point                                |
+| =termination_reason= | why it stopped                                                    |
+| =oracle_calls=       | evaluations of PET-MAD; one energy with its forces counts as one  |
+| =search_calls=       | the same without the calls that are not part of the search        |
+| =energy_eV=          | energy of the final midpoint above the start                      |
+| =curvature=          | curvature along the dimer (eV/Å^2)                                |
+| =firetask_wall_s=    | wall time, with the start of the program and loading of the model |
+
+The calls outside the search are, for the GP driver, those that measure the
+Hessian of the final midpoint: it reports a saddle only with exactly one
+negative mode. For eOn it is one call for the energy of the start; eOn
+requires a negative curvature along the dimer. eOn also gives up when the
+energy rises 10 eV above the start.
+
 * Worker prerequisites
 
 Each FWorker needs:
@@ -121,7 +146,9 @@ Each FWorker needs:
     =~/gpr_optim/build-scalapack-real/gprd=)
   - =PETMAD_MODEL_DIR= -> NFS-shared dir, the FetchPetMadFiretask drops
     the model file here once per workflow.
-  - The pixi env activated so =eonclient= is on PATH for the baseline.
+  - =EON_BIN= -> =eonclient= for the baseline. =pixi install -e eon= puts one
+    into =.pixi/envs/eon/bin=. Without =EON_BIN= the firetask takes the one on
+    =PATH=.
   - =metatomic-torch=, =metatensor-torch=, =vesin= visible at runtime
     (per the elja_bench.sh LD_LIBRARY_PATH dance).
 

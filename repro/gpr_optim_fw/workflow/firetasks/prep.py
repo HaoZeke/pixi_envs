@@ -89,91 +89,20 @@ def _sha256_of(path: Path) -> str:
 
 @explicit_serialize
 class PrepareDimerInputsFiretask(FiretaskBase):
-    """Materialise the per-system rundir for a dimer search.
+    """Put the start of the dimer searches of a system into its rundir.
 
-    Inputs land at ``out_dir`` with filenames the gprd and eonclient binaries
-    expect: ``pos.con`` (initial), ``direction.dat`` (initial dimer axis),
-    optional ``displacement.con``, plus a ``config.ini`` for eonclient.
-
-    For metatomic-backed runs we write a ``potential.metatomic.toml`` block
-    pointing at PETMAD_MODEL_DIR/<model_name>.pt.
+    The GP driver and eOn both read ``pos.con`` (start geometry) and
+    ``direction.dat`` (start axis of the dimer) from there.
     """
 
-    required_params = [
-        "system_id",
-        "reactant_con",
-        "out_dir",
-        "model_path",
-    ]
-    optional_params = ["initial_direction", "displacement_con", "config_overrides"]
+    required_params = ["system_id", "reactant_con", "initial_direction", "out_dir"]
 
     def run_task(self, fw_spec):
         out_dir = Path(self["out_dir"])
         out_dir.mkdir(parents=True, exist_ok=True)
-
         shutil.copy2(self["reactant_con"], out_dir / "pos.con")
-
-        direction = self.get("initial_direction") or fw_spec.get("initial_direction")
-        if direction:
-            shutil.copy2(direction, out_dir / "direction.dat")
-
-        disp = self.get("displacement_con") or fw_spec.get("displacement_con")
-        if disp:
-            shutil.copy2(disp, out_dir / "displacement.con")
-
-        model_path = self["model_path"]
-        config_overrides = self.get("config_overrides", {}) or {}
-        _write_eon_config(out_dir / "config.ini", model_path, config_overrides)
-
-        return FWAction(
-            update_spec={
-                f"system_{self['system_id']}_dir": str(out_dir),
-            }
-        )
-
-
-def _write_eon_config(path: Path, model_path: str, overrides: dict):
-    """Minimal eOn config.ini for a metatomic-backed dimer search.
-
-    Wired identically to gpr_optim's torch_native + dimer params; the worker's
-    eonclient binary picks up the metatomic potential block.
-    """
-    base = {
-        "Main": {
-            "job": "saddle_search",
-            "potential": "metatomic",
-            "temperature": "300",
-        },
-        "Saddle Search": {
-            "method": "min_mode",
-            "min_mode_method": "dimer",
-            "max_iterations": "5000",
-            "displace_type": "load",
-        },
-        "Dimer": {
-            "rotations_max": "12",
-            "torque_min": "0.001",
-        },
-        "Optimizer": {
-            "opt_method": "cg",
-            "max_iterations": "1000",
-            "converged_force": "0.005",
-        },
-        "Metatomic": {
-            "model_path": model_path,
-            "device": "cpu",
-            "extensions_directory": "",
-        },
-    }
-    for section, items in overrides.items():
-        base.setdefault(section, {}).update(items)
-
-    with path.open("w") as f:
-        for section, items in base.items():
-            f.write(f"[{section}]\n")
-            for key, value in items.items():
-                f.write(f"{key} = {value}\n")
-            f.write("\n")
+        shutil.copy2(self["initial_direction"], out_dir / "direction.dat")
+        return FWAction(update_spec={f"system_{self['system_id']}_dir": str(out_dir)})
 
 
 @explicit_serialize
