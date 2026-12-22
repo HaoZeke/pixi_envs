@@ -63,7 +63,6 @@ pytest = ">=8"
 
 [pypi-dependencies]
 fireworks = ">=2.1.3,<3"
-huggingface-hub = ">=0.26,<1"
 gpr_optim_fw = { path = ".", editable = true }
 # rgpycrumbs supplies IRA alignment (rgpycrumbs.geom.api.alignment) and,
 # with eon-schema, the writer of eOn's config.ini and the reader of its

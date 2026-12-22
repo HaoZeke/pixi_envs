@@ -1,15 +1,15 @@
-"""Input-prep firetasks shared across the Baker NEB and Hermes dimer suites.
+"""Input-prep firetasks shared across the Baker NEB and dimer suites.
 
-These run in single-shot mode on the elja login node (no SLURM) since they
-are I/O-bound: model fetches, ASE-side endpoint alignment, configuration
-template materialisation. The compute-heavy follow-ons live in
-``dimer.py`` / ``neb.py``.
+They are I/O-bound: model export, ASE-side endpoint alignment, configuration
+template materialisation. The compute-heavy follow-ons live in ``dimer.py`` /
+``neb.py``.
 """
 
 from __future__ import annotations
 
-import hashlib
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 from fireworks import FiretaskBase, FWAction
@@ -18,73 +18,49 @@ from fireworks.utilities.fw_utilities import explicit_serialize
 from workflow.firetasks._run import write_eon_input
 from workflow.settings import petmad_model_path
 
+#: Release of metatrain that exports the model. The GP driver and eOn read the
+#: same file: metatensor-torch 0.8, which the checkout of the GP driver locks,
+#: cannot load an export of 2026.3 or later; eOn 3.7 loads all of them.
+METATRAIN = "2026.2.1"
+
 
 @explicit_serialize
 class FetchPetMadFiretask(FiretaskBase):
-    """Resolve the PET-MAD model file under PETMAD_MODEL_DIR.
+    """Provide the PET-MAD model that all searches of a workflow read.
 
-    The builders pass the directory that the searches read as ``model_dir``.
-    If the requested model file is already there with the right SHA256 we
-    no-op; otherwise we download it via metatomic's HuggingFace helper. The
-    file is host-shared so subsequent dimer / NEB firetasks read it without
-    re-downloading.
+    The builders pass the directory of the model file as ``model_dir``. A
+    file that is already there stays, so it can also be put there by hand.
+    Otherwise metatrain downloads the checkpoint from lab-cosmo/upet and
+    exports it, in an environment that ``pixi exec`` makes for the purpose.
     """
 
     required_params = ["model_name"]
-    optional_params = ["sha256", "model_dir"]
+    optional_params = ["model_dir"]
 
     def run_task(self, fw_spec):
-        model_name = self["model_name"]
-        target = petmad_model_path(model_name)
+        name = self["model_name"]
+        target = petmad_model_path(name)
         if self.get("model_dir"):
             target = Path(self["model_dir"]) / target.name
-        target.parent.mkdir(parents=True, exist_ok=True)
-
-        want_sha = self.get("sha256")
-        if target.is_file():
-            if want_sha:
-                got = _sha256_of(target)
-                if got != want_sha:
-                    target.unlink()
-                else:
-                    return FWAction(
-                        update_spec={"petmad_model_path": str(target)}
-                    )
-            else:
-                # No SHA pinning: trust the staged file. This is the path
-                # used when the model is pre-positioned by hand (no
-                # compute-node internet on most HPC sites).
-                return FWAction(update_spec={"petmad_model_path": str(target)})
-
-        # Use the metatomic-bundled helper rather than raw HF, so the network
-        # path matches what eonclient + gprd will use at runtime.
-        from metatomic.torch import load_atomistic_model  # type: ignore
-
-        # load_atomistic_model returns an in-memory model; we want it on disk.
-        # Fallback: invoke the HF cache directly.
-        from huggingface_hub import hf_hub_download  # type: ignore
-
-        repo_id = "lab-cosmo/pet-mad"
-        filename = f"{model_name}.pt"
-        downloaded = hf_hub_download(repo_id=repo_id, filename=filename)
-        shutil.copy2(downloaded, target)
-
-        if want_sha:
-            got = _sha256_of(target)
-            if got != want_sha:
-                raise RuntimeError(
-                    f"PET-MAD model SHA mismatch: want={want_sha} got={got}"
-                )
-
+        if not target.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _export_model(name, target)
         return FWAction(update_spec={"petmad_model_path": str(target)})
 
 
-def _sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def _export_model(name: str, target: Path) -> None:
+    # The file gets its name when it is complete: the next workflow would take
+    # a part of it for the model.
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        exported = Path(tmp) / target.name
+        subprocess.run(
+            [
+                "pixi", "exec", "--spec", f"metatrain={METATRAIN}", "--spec", "python=3.12",
+                "mtt", "export", "lab-cosmo/upet", f"models/{name}.ckpt", "-o", str(exported),
+            ],
+            check=True,
+        )
+        exported.replace(target)
 
 
 @explicit_serialize
