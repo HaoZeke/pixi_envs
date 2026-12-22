@@ -4,8 +4,7 @@ Per system:
   1. fetch-petmad (shared root fw)
   2. prep-{system_id}: copy pos.con / direction.dat into the per-system
      rundir, write metatomic-flavoured config.ini
-  3. dimer-gprd-{system_id}: gprd binary, INLA-mode hyperparams, np from
-     SLURM_NTASKS
+  3. dimer-gprd-{system_id}: GP-accelerated dimer, INLA-mode hyperparams
   4. dimer-eon-{system_id}: plain eonclient on the same rundir
   5. harvest-hermes: csv with per-system gprd vs baseline metrics
 
@@ -88,7 +87,6 @@ def build(
     limit: int | None = None,
     skip_baseline: bool = True,
     skip_gprd: bool = False,
-    ranks: int = 32,
 ) -> Workflow:
     systems = _discover_systems(source_root, include_doublet, limit)
     if not systems:
@@ -125,7 +123,6 @@ def build(
                     system_id=sys_id,
                     rundir=str(rundir),
                     model_path=str(_resolve_model_path(model_name)),
-                    ranks=ranks,
                 ),
                 parents=[prep],
                 name=f"dimer-gprd-{sys_id}",
@@ -191,7 +188,6 @@ def main():
              "baseline branch is parked until that ships.",
     )
     parser.add_argument("--skip-gprd", action="store_true")
-    parser.add_argument("--ranks", type=int, default=32)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -203,7 +199,6 @@ def main():
         limit=args.limit,
         skip_baseline=args.skip_baseline,
         skip_gprd=args.skip_gprd,
-        ranks=args.ranks,
     )
     if args.dry_run:
         print(f"Built workflow: {wf.name}, {len(wf.fws)} fireworks")

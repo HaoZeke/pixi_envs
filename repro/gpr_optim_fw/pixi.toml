@@ -31,13 +31,16 @@ lpad-stats = "lpad get_wflows -d more"
 # ---- Workflow add ----
 add-baker-neb = { cmd = "python -m workflow.builders.baker_neb_wf", description = "Build + add the Baker 25-system NEB workflow" }
 add-hermes-dimer = { cmd = "python -m workflow.builders.hermes_dimer_wf", description = "Build + add the Hermes 500-system dimer workflow (GP vs baseline)" }
-add-d016-bench = { cmd = "python -m workflow.builders.d016_bench_wf", description = "Smoke-test workflow: d016 cyclopentadienyl dimer x N rank-counts" }
+add-d016-bench = { cmd = "python -m workflow.builders.d016_bench_wf", description = "Smoke-test workflow: d016 cyclopentadienyl dimer" }
 
 # ---- Launch ----
 qlaunch-rapidfire = { cmd = "qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32", description = "Drain READY fws into elja's any_cpu queue" }
 
 # ---- Harvest ----
 harvest-all = "python -m workflow.builders.harvest"
+
+# ---- Tests ----
+test = { cmd = "python -m pytest tests", description = "Tests of the builders and firetasks; needs no LaunchPad" }
 
 [dependencies]
 # Light env -- only what the FW driver process needs. Worker firetasks shell
@@ -56,6 +59,7 @@ matplotlib = ">=3.9,<4"
 # back to ASE_PROCRUSTES which is the wrong matching for the
 # permutation-sensitive Baker reactions.
 ira = ">=2.2,<3"
+pytest = ">=8"
 
 [pypi-dependencies]
 fireworks = ">=2.1.3,<3"

@@ -7,7 +7,7 @@
 FireWorks-driven benchmark suite for the gpr_optim paper (JCIM /
 follow-on). Three workflows on PET-MAD (metatomic):
 
-  - =d016_smoke=     :: cyclopentadienyl d016 dimer at np=1/8/16 (smoke test
+  - =d016_smoke=     :: cyclopentadienyl d016 dimer (smoke test
                          that the FW + qadapter + gprd + eonclient stack
                          actually runs end-to-end on elja).
   - =baker_neb=     :: 25-system Baker NEB (eonclient + PET-MAD), reference
@@ -88,9 +88,7 @@ qlaunch rapidfire --maxjobs_block 4 --maxjobs_queue 4
 #+end_src
 
 Wait for the harvest fw to finish, then read
-=~/gpr-optim-fw/runs/d016_smoke/data/d016_smoke.csv=. Compare the gprd
-walls to the published numbers (np=1 ~10s, np=8 ~9.5s, np=16 ~9.2s on a
-non-contended any_cpu node).
+=~/gpr-optim-fw/runs/d016_smoke/data/d016_smoke.csv=.
 
 ** 5. Add Baker NEB
 
@@ -111,8 +109,7 @@ qlaunch rapidfire
 #+begin_src bash
 pixi run python -m scripts.prepare_sella_si_inputs --zip <path>/sella_si_data.zip
 pixi run python -m workflow.builders.hermes_dimer_wf \
-    --include-doublet \
-    --ranks 8
+    --include-doublet
 qlaunch rapidfire --maxjobs_block 32 --maxjobs_queue 32
 #+end_src
 
