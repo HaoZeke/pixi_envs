@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gpr_optim_fw"
-version = "0.1.0"
+version = "0.2.0"
 description = "FireWorks-driven GP-accelerated saddle search benchmark suite for gpr_optim"
 authors = [{ name = "Rohit Goswami", email = "rog32@hi.is" }]
 requires-python = ">=3.11"

@@ -3,7 +3,7 @@ authors = ["Rohit Goswami <rog32@hi.is>"]
 channels = ["conda-forge", "bioconda"]
 name = "gpr_optim_fw"
 platforms = ["linux-64"]
-version = "0.1.0"
+version = "0.2.0"
 
 # FireWorks-driven benchmark suite for gpr_optim's GP-accelerated saddle search
 # vs the plain eOn dimer, all running against PET-MAD via metatomic.
