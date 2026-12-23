@@ -1,9 +1,12 @@
-from_latest_tag = false
+# Checks the commit messages since the last tag. The version is in pixi.toml, and
+# CHANGELOG.md is written by hand.
+from_latest_tag = true
 ignore_merge_commits = true
-disable_changelog = false
+disable_changelog = true
 disable_bump_commit = false
 generate_mono_repository_global_tag = true
-branch_whitelist = []
+branch_whitelist = ["main"]
+tag_prefix = "v"
 skip_ci = "[skip ci]"
 skip_untracked = false
 pre_bump_hooks = []
@@ -28,5 +31,3 @@ path = "CHANGELOG.md"
 authors = []
 
 [bump_profiles]
-
-[packages]
