@@ -5,7 +5,7 @@ type: dataset
 authors:
   - family-names: "Goswami"
     given-names: "Rohit"
-    orcid: "https://orcid.org/0000-0002-5478-0679"
+    orcid: "https://orcid.org/0000-0002-2393-8056"
   - family-names: "Goswami"
     given-names: "Ruhila"
 repository-code: "https://github.com/HaoZeke/rsx-rs"

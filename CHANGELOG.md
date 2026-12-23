@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Version 0.1.0 was never tagged. It stands for everything before 0.2.0.
 
+## [Unreleased]
+
+### Fixed
+
+- `repro/rsx_bmc_repro/CITATION.cff` has the ORCID of the author. It named a record that
+  does not exist.
+
 ## [0.2.0] - 2026-12-23
 
 Most changes are in `repro/gpr_optim_fw`, the suite that compares the GP-accelerated
