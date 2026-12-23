@@ -1,0 +1,26 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cff,org,toml,yaml,yml}]
+indent_style = space
+indent_size = 2
+
+[*.{py,sh,smk}]
+indent_style = space
+indent_size = 4
+
+# Spaces at the end of a line belong to these formats
+[*.{gro,md,patch,top}]
+trim_trailing_whitespace = false
+
+# Files that programs write
+[{pixi.lock,*.gpg,*.csv,*.pdf,*.png,*.svg}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
