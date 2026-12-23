@@ -8,10 +8,9 @@ Version 0.1.0 was never tagged. It stands for everything before 0.2.0.
 
 ## [Unreleased]
 
-All changes to the environments and workflows are in `repro/gpr_optim_fw`, the suite
-that compares the GP-accelerated dimer with the plain dimer of eOn. What has run with
-this version, and what has not been tried, is listed under "Status" in its
-`readme.org`.
+Most changes are in `repro/gpr_optim_fw`, the suite that compares the GP-accelerated
+dimer with the plain dimer of eOn. What has run with this version, and what has not
+been tried, is listed under "Status" in its `readme.org`.
 
 ### Added
 
@@ -54,4 +53,10 @@ this version, and what has not been tried, is listed under "Status" in its
   load with them.
 - `mongo-up` and `mongo-status` ask for MongoDB at the address and port where it
   listens.
+- Five lock files agree with their `pixi.toml` again: the one at the top level, that
+  of `atomistic-cookbook`, and those of metatensor, metatomic and metatrain in
+  `orgs/metatensor`. `pixi install --locked` refused them, and the one of metatensor
+  was an empty file, with which pixi stopped. Packages that were locked before keep
+  their versions, except rgpycrumbs in `atomistic-cookbook` (0.0.3 to 1.19.0). The
+  top level needs no packages, but its lock file still listed Nim and a compiler.
 - The commands for the encrypted files in the main readme.
