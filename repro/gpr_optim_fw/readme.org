@@ -213,7 +213,7 @@ What has run, with gpridge 1.5.4, eOn 3.7.1 and one core for each search:
     =singlet_004=, =doublet_000= to =doublet_004=), through a LaunchPad on one
     compute node. All eleven searches with eOn ended at a saddle point, after
     563 to 3118 calls. None of the GP searches, with =inla=, had converged
-    after almost four hours, with 21 to 68 calls.
+    after three hours, with 21 to 68 calls.
   - Starts 0.1 Å from a saddle that eOn had found, with at most 90 minutes for
     each search. The table has the numbers of calls and a dash where the
     search did not end in time. All searches that ended found the saddle that
