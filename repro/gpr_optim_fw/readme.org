@@ -214,11 +214,18 @@ What has run, with gpridge 1.5.4, eOn 3.7.1 and one core for each search:
     compute node. All eleven searches with eOn ended at a saddle point, after
     563 to 3118 calls. None of the GP searches, with =inla=, had converged
     after almost four hours, with 21 to 68 calls.
-  - Starts 0.1 Å from a saddle that eOn had found. Both programs return to
-    that saddle: for =doublet_000= eOn after 57 calls and the GP driver after
-    88 with =scg= and 227 with =inla=, for =singlet_001= eOn after 48 calls and
-    the GP driver after 98 with =scg=. The calls of the GP driver include 48
-    and 60 for the Hessian.
+  - Starts 0.1 Å from a saddle that eOn had found, with at most 90 minutes for
+    each search. The table has the numbers of calls and a dash where the
+    search did not end in time. All searches that ended found the saddle that
+    the start was made from. The calls of the GP driver include those for the
+    Hessian, 48 for =doublet_000= and 60 for =singlet_001=.
+
+    | system        | eOn | GP driver, =scg= | GP driver, =inla= |
+    |---------------+-----+------------------+-------------------|
+    | =doublet_000= | 57  | 88               | 227               |
+    | =singlet_000= | 62  | -                | -                 |
+    | =singlet_001= | 48  | 98               | -                 |
+
   - The GP-accelerated NEB of =01_hcn=, which stops unconverged after 19
     calls.
 
