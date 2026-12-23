@@ -35,7 +35,7 @@ The rgpkgs suite consists of three packages:
 
 #+BEGIN_SRC bash
 # Navigate to the rgpkgs directory
-cd /path/to/pixi_envs/python/rgpkgs/
+cd python/rgpkgs/    # below the top of this repository
 
 # Clone the package repositories
 git clone https://github.com/HaoZeke/rgpycrumbs.git
@@ -195,5 +195,5 @@ uv run sphinx-build -b html docs/source docs/build
 
 * Related Documentation
 
-- [[file:../../readme.org][pixi_envs main documentation]]
-- [[file:../..][pixi_envs root]] - Other out-of-tree environments
+- [[file:../../README.org][Main documentation of this repository]]
+- [[file:../..][Other out-of-tree environments]]
