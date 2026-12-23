@@ -1,17 +1,17 @@
 """Convert the Hermes/Sella `sella_si_data.zip` payload into per-system
 input dirs the gpr_optim_fw Hermes dimer firetask expects.
 
-Source: gprd_zbl/data/sella_si_data.zip
+Source: https://github.com/TheochemUI/gpr_sella_repro, data/sella_si_data.zip
    sella_si/{singlets,doublets}/<NNN>.xyz
 Target: $OUT_ROOT/{singlet,doublet}/<NNN>/
-   pos.con          (initial geometry, .con format eOn reads)
-   direction.dat    (unit dimer axis)
-   displacement.con (small displacement applied along direction)
+   pos.con          (initial geometry in a cell of 25 Å, for eOn)
+   direction.dat    (unit dimer axis, one `x y z` per atom)
 
-Default direction: random Gaussian unit vector seeded by system id, so
-different runs reproduce the same starting axis. The dimer search will
-rotate this to the lowest-curvature mode in the first few rotation
-iterations regardless of starting choice.
+The axis is a random direction of all coordinates, seeded by the system id,
+so different runs reproduce the same starting axis. The search rotates it
+to the lowest-curvature mode. It cannot start from one vector for all atoms:
+that is a rigid translation, along which the forces do not change, so that
+nothing turns the dimer.
 
 Usage:
   python -m scripts.prepare_sella_si_inputs \
@@ -22,9 +22,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
-import shutil
-import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -33,33 +30,13 @@ import numpy as np
 from ase.io import read, write
 
 
-def _unit_vector_for_system(spin: str, idx: str) -> np.ndarray:
+def _axis_for_system(spin: str, idx: str, n_atoms: int) -> np.ndarray:
     seed = int(hashlib.sha256(f"{spin}_{idx}".encode()).hexdigest()[:8], 16)
-    rng = np.random.default_rng(seed)
-    v = rng.standard_normal(3)
-    return v / np.linalg.norm(v)
+    axis = np.random.default_rng(seed).standard_normal((n_atoms, 3))
+    return axis / np.linalg.norm(axis)
 
 
-def _write_direction_dat(path: Path, n_atoms: int, axis: np.ndarray):
-    # eOn direction.dat: one line "x y z" per atom of the moving subsystem.
-    # All atoms get the same axis projection (axis is global; per-atom
-    # displacement amplitude is uniform when generated this way).
-    with path.open("w") as f:
-        for _ in range(n_atoms):
-            f.write(f"{axis[0]:.16e} {axis[1]:.16e} {axis[2]:.16e}\n")
-
-
-def _write_displacement_con(
-    src_atoms, axis: np.ndarray, magnitude: float, path: Path
-):
-    disp = src_atoms.copy()
-    pos = disp.get_positions()
-    pos += magnitude * axis  # uniform displacement along axis
-    disp.set_positions(pos)
-    write(str(path), disp, format="eon")
-
-
-def convert(zip_path: Path, out_root: Path, magnitude: float = 0.01) -> int:
+def convert(zip_path: Path, out_root: Path) -> int:
     if not zip_path.is_file():
         raise FileNotFoundError(zip_path)
     out_root.mkdir(parents=True, exist_ok=True)
@@ -78,14 +55,11 @@ def convert(zip_path: Path, out_root: Path, magnitude: float = 0.01) -> int:
                     sys_dir = out_root / spin_out / idx
                     sys_dir.mkdir(parents=True, exist_ok=True)
                     atoms = read(str(xyz))
+                    atoms.set_cell([25, 25, 25])
+                    atoms.center()
                     write(str(sys_dir / "pos.con"), atoms, format="eon")
-                    axis = _unit_vector_for_system(spin_out, idx)
-                    _write_direction_dat(
-                        sys_dir / "direction.dat", len(atoms), axis
-                    )
-                    _write_displacement_con(
-                        atoms, axis, magnitude, sys_dir / "displacement.con"
-                    )
+                    axis = _axis_for_system(spin_out, idx, len(atoms))
+                    np.savetxt(sys_dir / "direction.dat", axis, fmt="%.16e")
                     n_systems += 1
 
     return n_systems
@@ -104,14 +78,8 @@ def main():
         type=Path,
         default=Path.home() / "gpr-optim-fw" / "inputs" / "hermes",
     )
-    parser.add_argument(
-        "--magnitude",
-        type=float,
-        default=0.01,
-        help="Displacement amplitude in Angstrom (default 0.01)",
-    )
     args = parser.parse_args()
-    n = convert(args.zip, args.out, args.magnitude)
+    n = convert(args.zip, args.out)
     print(f"prepared {n} Hermes systems under {args.out}")
 
 

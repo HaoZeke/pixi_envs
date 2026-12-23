@@ -1,9 +1,9 @@
 """GP-accelerated dimer search runner. Invoked by the FW dimer firetask
 through the gpr_optim pixi env (which has the C++ extension built and
-metatomic libs on LD_LIBRARY_PATH).
+metatomic).
 
 Reads pos.con + direction.dat from the rundir, calls
-``gpr_optim.dimer.GPDimer`` against PET-MAD via metatomic, and writes
+``gpridge.dimer.GPDimer`` against PET-MAD via metatomic, and writes
 metrics + the converged saddle geometry alongside.
 """
 
@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+from workflow.settings import DIMER_LIMITS, METRICS_FILES
 
 
 def _load_orient(path: Path) -> np.ndarray:
@@ -37,21 +39,21 @@ def main() -> int:
     parser.add_argument("--model-path", type=Path, required=True)
     parser.add_argument("--hyperparameter-mode", default="inla",
                         choices=("inla", "scg"))
-    parser.add_argument("--fmax", type=float, default=0.005)
-    parser.add_argument("--steps", type=int, default=2000)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--fmax", type=float, default=DIMER_LIMITS["fmax"])
+    parser.add_argument("--steps", type=int, default=DIMER_LIMITS["steps"])
+    parser.add_argument("--seed", type=int, default=DIMER_LIMITS["seed"])
     parser.add_argument(
         "--surrogate",
         default="laplace_slice_delta",
-        help="Surrogate chain preset; see gpr_optim.surrogate.Surrogate",
+        help="Surrogate chain preset; see gpridge.surrogate.Surrogate",
     )
     args = parser.parse_args()
 
     from ase.io import read, write
     from metatomic.torch.ase_calculator import MetatomicCalculator
-    from gpr_optim.gp import GaussianProcess
-    from gpr_optim.surrogate import Surrogate
-    from gpr_optim.dimer import GPDimer
+    from gpridge.gp import GaussianProcess
+    from gpridge.surrogate import Surrogate
+    from gpridge.dimer import GPDimer
 
     rundir = args.rundir
     pos_path = rundir / "pos.con"
@@ -70,13 +72,9 @@ def main() -> int:
     if chain is None:
         raise ValueError(f"unknown surrogate preset: {args.surrogate}")
 
-    gp = GaussianProcess(chain=chain)
-    # The hyperparameter mode flag mirrors gprd's --hyperparameter-mode
-    # (INLA vs SCG). The Python class exposes this through the chain
-    # config; here we toggle via the env var pattern the C++ side reads.
-    import os as _os
-    _os.environ["GPR_HYPERPARAMETER_MODE"] = args.hyperparameter_mode
-
+    gp = GaussianProcess(
+        chain=chain.with_hyperparameter_mode(args.hyperparameter_mode)
+    )
     dimer = GPDimer(atoms, oracle=oracle, gp=gp, orient=orient, seed=args.seed)
 
     t0 = time.monotonic()
@@ -88,17 +86,24 @@ def main() -> int:
 
     metrics = {
         "converged": bool(converged),
+        "termination_reason": dimer.termination_reason,
         "wall_s": wall,
         "elapsed_s": dimer.elapsed_s,
         "oracle_calls": dimer.oracle_calls,
+        # Without the calls that check the index of the saddle at the end.
+        "search_calls": dimer.oracle_calls - dimer.n_certificate_calls,
         "outer_iterations": dimer.outer_iterations,
         "energy_eV": dimer.energy_eV,
+        "absolute_energy_eV": dimer.absolute_energy_eV,
+        # Along the lowest mode of the mass-weighted Hessian. That of eOn is
+        # along the dimer, in Cartesian coordinates.
+        "curvature": dimer.curvature,
         "fmax": args.fmax,
         "hyperparameter_mode": args.hyperparameter_mode,
         "surrogate": args.surrogate,
         "saddle_con": str(rundir / "saddle.con"),
     }
-    (rundir / "metrics.gprd.json").write_text(json.dumps(metrics, indent=2))
+    (rundir / METRICS_FILES["gprd"]).write_text(json.dumps(metrics, indent=2))
     print(f"converged={converged} wall={wall:.2f}s "
           f"oracle_calls={dimer.oracle_calls} "
           f"outer_iterations={dimer.outer_iterations}")

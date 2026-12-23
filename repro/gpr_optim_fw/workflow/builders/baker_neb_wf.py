@@ -1,9 +1,9 @@
 """Build + add the Baker 25-system NEB workflow.
 
-Mirrors the eon_orchestrator + nebmmf_repro recipe: per system, prepare
-inputs (IRA-aligned reactant/product, metatomic config) then run a
-CI-NEB via eonclient against PET-MAD. A single harvest firetask
-collects the per-system barrier + wall into ``data/baker_neb.csv``.
+Per system, prepare the inputs (reactant, product and the ``config.ini`` of
+a plain NEB with eOn) then run a GP-accelerated CI-NEB against PET-MAD. A
+single harvest firetask collects the per-system barrier + wall into
+``data/baker_neb.csv``.
 
 Sources Baker structures from the nebmmf_repro checkout.
 """
@@ -11,8 +11,6 @@ Sources Baker structures from the nebmmf_repro checkout.
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 from pathlib import Path
 
 from fireworks import Firework, LaunchPad, Workflow
@@ -23,6 +21,7 @@ from workflow.firetasks import (
     HarvestNebFiretask,
     PrepareNebInputsFiretask,
 )
+from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
 # Baker 25 systems live under nebmmf_repro/eonRuns/resources/icFSM/baker/.
@@ -30,33 +29,13 @@ from workflow.firetasks import (
 # (product), and ts.xyz (reference saddle for accuracy comparison).
 DEFAULT_SOURCE = (
     Path.home()
-    / "Git"
-    / "Github"
-    / "epfl"
-    / "pixi_envs"
-    / "repro"
     / "nebmmf_repro"
     / "eonRuns"
     / "resources"
     / "icFSM"
     / "baker"
 )
-DEFAULT_OUT_ROOT = Path.home() / "gpr-optim-fw" / "runs" / "baker_neb"
-
-
-def _resolve_model_path(model_name: str) -> Path:
-    """Compute the path PetMad will land at; fetch firetask just ensures
-    the file is there. Resolved at builder time so downstream firetasks
-    can carry a literal path string instead of relying on FW spec
-    interpolation (which is not automatic for arbitrary firetask
-    fields)."""
-    import os as _os
-    model_dir = Path(
-        _os.environ.get(
-            "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-        )
-    )
-    return model_dir / f"{model_name}.pt"
+DEFAULT_OUT_ROOT = RUNS_ROOT / "baker_neb"
 
 
 def _discover_systems(source_root: Path) -> list[tuple[str, Path, Path]]:
@@ -82,8 +61,9 @@ def build(
             f"No Baker systems under {source_root}; expected ipath_000/001.con"
         )
 
+    model_path = petmad_model_path(model_name)
     fetch_fw = Firework(
-        FetchPetMadFiretask(model_name=model_name),
+        FetchPetMadFiretask(model_name=model_name, model_dir=str(model_path.parent)),
         name="fetch-petmad",
     )
 
@@ -98,7 +78,7 @@ def build(
                 reactant_con=str(reactant),
                 product_con=str(product),
                 out_dir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
+                model_path=str(model_path),
                 # nebmmf_repro/eonRuns/config/general_config.yml has
                 # use_ira: False on every Baker entry -- the small
                 # gas-phase systems (HCN, HCCH, etc.) don't need
@@ -110,14 +90,11 @@ def build(
             parents=[fetch_fw],
             name=f"prep-neb-{sys_id}",
         )
-        # The FW spec interpolation `{petmad_model_path}` is filled by the
-        # update_spec from FetchPetMadFiretask; FireWorks resolves these
-        # tokens at task-launch time.
         run = Firework(
             EonNebFiretask(
                 system_id=sys_id,
                 rundir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
+                model_path=str(model_path),
                 n_intermediate=8,
                 fmax=0.05,
                 steps=500,

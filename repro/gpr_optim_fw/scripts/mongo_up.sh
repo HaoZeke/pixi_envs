@@ -2,10 +2,9 @@
 # Bring up a single-tenant MongoDB instance for the gpr_optim_fw LaunchPad
 # on the elja login node via apptainer (no root needed).
 #
-# Per the amsel-fireworks-orchestration internal doc: elja has no system
-# mongo, so we use a per-user apptainer container bound to a NFS-mounted
-# storage dir under $HOME. Compute-node FWorkers reach this via the elja
-# internal network (port 27017 on the login node hostname).
+# elja has no system mongo, so we use a per-user apptainer container bound to a
+# NFS-mounted storage dir under $HOME. Compute-node FWorkers reach this via the
+# elja internal network (MONGO_PORT at the last address of MONGO_BIND_IP below).
 
 set -uo pipefail
 
@@ -118,8 +117,11 @@ nohup "$CONTAINER_RUNTIME" run \
 echo $! > "$MONGO_PIDFILE"
 echo "started mongo (pid=$(<"$MONGO_PIDFILE")), log: $MONGO_LOG"
 sleep 2
-echo "probe: nc -zv $(hostname) $MONGO_PORT"
-nc -zv "$(hostname)" "$MONGO_PORT" || {
+# Probe an address that mongod binds, the one the compute nodes use. The host
+# name can resolve to another one (see render_launchpad_yaml.sh).
+MONGO_PROBE_IP="${MONGO_BIND_IP##*,}"
+echo "probe: nc -zv $MONGO_PROBE_IP $MONGO_PORT"
+nc -zv "$MONGO_PROBE_IP" "$MONGO_PORT" || {
     echo "WARN: mongo probe failed; check $MONGO_LOG"
     exit 1
 }

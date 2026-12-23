@@ -1,4 +1,4 @@
-"""Smoke-test workflow: d016 cyclopentadienyl dimer at a few rank counts.
+"""Smoke-test workflow: one dimer search on d016 cyclopentadienyl.
 
 Quickest way to validate the FW pipeline end-to-end before queueing the
 full Baker / Hermes suites. Reuses gpr_optim's bench_data/petmad/d016_*
@@ -12,36 +12,22 @@ from pathlib import Path
 
 from fireworks import Firework, LaunchPad, Workflow
 
-from workflow.firetasks import (
-    EonDimerBaselineFiretask,
-    FetchPetMadFiretask,
-    GprdDimerFiretask,
-    HarvestDimerFiretask,
-    PrepareDimerInputsFiretask,
-)
+from workflow.builders._dimer import dimer_fireworks
+from workflow.firetasks import FetchPetMadFiretask, HarvestDimerFiretask
+from workflow.settings import RUNS_ROOT, petmad_model_path
 
 
 DEFAULT_SOURCE = (
     Path.home() / "gpr_optim" / "bench_data" / "petmad"
 )
-DEFAULT_OUT_ROOT = Path.home() / "gpr-optim-fw" / "runs" / "d016_smoke"
-
-
-def _resolve_model_path(model_name: str) -> Path:
-    import os as _os
-    model_dir = Path(
-        _os.environ.get(
-            "PETMAD_MODEL_DIR", str(Path.home() / "gpr-optim-fw" / "models")
-        )
-    )
-    return model_dir / f"{model_name}.pt"
+DEFAULT_OUT_ROOT = RUNS_ROOT / "d016_smoke"
+SYSTEM_ID = "d016"
 
 
 def build(
     source_dir: Path = DEFAULT_SOURCE,
     out_root: Path = DEFAULT_OUT_ROOT,
     model_name: str = "pet-mad-s-v1.5.0",
-    rank_sweep: tuple[int, ...] = (1, 8, 16),
     include_baseline: bool = True,
 ) -> Workflow:
     pos = source_dir / "d016_pos.con"
@@ -52,67 +38,31 @@ def build(
             "d016_direction.dat"
         )
 
+    model_path = petmad_model_path(model_name)
     fetch_fw = Firework(
-        FetchPetMadFiretask(model_name=model_name),
+        FetchPetMadFiretask(model_name=model_name, model_dir=str(model_path.parent)),
         name="fetch-petmad",
     )
-
-    out_csv = out_root / "data" / "d016_smoke.csv"
-    fws = [fetch_fw]
-    terminals: list[Firework] = []
-    sys_ids: list[str] = []
-    for ranks in rank_sweep:
-        sys_id = f"d016_np{ranks}"
-        sys_ids.append(sys_id)
-        rundir = out_root / sys_id
-        prep = Firework(
-            PrepareDimerInputsFiretask(
-                system_id=sys_id,
-                reactant_con=str(pos),
-                initial_direction=str(direction),
-                out_dir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
-            ),
-            parents=[fetch_fw],
-            name=f"prep-{sys_id}",
-        )
-        gprd = Firework(
-            GprdDimerFiretask(
-                system_id=sys_id,
-                rundir=str(rundir),
-                model_path=str(_resolve_model_path(model_name)),
-                ranks=ranks,
-            ),
-            parents=[prep],
-            name=f"dimer-gprd-{sys_id}",
-        )
-        fws.extend([prep, gprd])
-        terminals.append(gprd)
-
-        if include_baseline and ranks == 1:
-            # eOn baseline only meaningful at np=1 (eonclient is single-rank).
-            eon = Firework(
-                EonDimerBaselineFiretask(
-                    system_id=sys_id, rundir=str(rundir)
-                ),
-                parents=[prep],
-                name=f"dimer-eon-{sys_id}",
-            )
-            fws.append(eon)
-            terminals.append(eon)
-
+    prep, searches = dimer_fireworks(
+        SYSTEM_ID,
+        pos,
+        direction,
+        out_root / SYSTEM_ID,
+        model_path,
+        parents=[fetch_fw],
+        baseline=include_baseline,
+    )
     harvest = Firework(
         HarvestDimerFiretask(
             suite_name="d016_smoke",
-            out_csv=str(out_csv),
-            system_ids=sys_ids,
+            out_csv=str(out_root / "data" / "d016_smoke.csv"),
+            system_ids=[SYSTEM_ID],
         ),
-        parents=terminals,
+        parents=searches,
         name="harvest-d016",
     )
-    fws.append(harvest)
 
-    return Workflow(fws, name="d016_smoke")
+    return Workflow([fetch_fw, prep, *searches, harvest], name="d016_smoke")
 
 
 def main():
@@ -120,17 +70,14 @@ def main():
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--model-name", default="pet-mad-s-v1.5.0")
-    parser.add_argument("--ranks", default="1,8,16")
     parser.add_argument("--no-baseline", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    rank_sweep = tuple(int(r) for r in args.ranks.split(","))
     wf = build(
         source_dir=args.source,
         out_root=args.out,
         model_name=args.model_name,
-        rank_sweep=rank_sweep,
         include_baseline=not args.no_baseline,
     )
     if args.dry_run:
